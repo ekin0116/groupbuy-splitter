@@ -16,6 +16,8 @@ private const val APP_AUTHOR = "ekin0116"
 @Composable
 fun SettingsDialog(
     zh: Boolean,
+    currency: String,
+    onSelectCurrency: (String) -> Unit,
     themeSettings: ThemeSettings,
     onToggleLang: () -> Unit,
     onOpenTheme: () -> Unit,
@@ -56,6 +58,23 @@ fun SettingsDialog(
                     Text(if (zh) "语言" else "Language", fontWeight = FontWeight.Medium)
                     OutlinedButton(onClick = onToggleLang) {
                         Text(if (zh) "切换为 English" else "切换为中文")
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(if (zh) "货币" else "Currency", fontWeight = FontWeight.Medium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("₱", "¥", "$").forEach { sym ->
+                            FilterChip(
+                                selected = currency == sym,
+                                onClick = { onSelectCurrency(sym) },
+                                label = { Text(sym) }
+                            )
+                        }
                     }
                 }
 
