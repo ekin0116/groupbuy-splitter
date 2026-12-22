@@ -328,6 +328,15 @@ fun SplitStep(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+       if (items.isEmpty()) {
+            item {
+                Text(
+                    text = if (zh) "请先在“价格”页添加商品" else "Add items in Prices first",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(vertical = 12.dp)
+                )
+            }
+        }
         items(items, key = { it.id }) { item ->
             val checkedBuyers = activePeople.filter { it.id in item.selectedBuyerIds }
             val actualSum = item.actualSum(activePeople)
