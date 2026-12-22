@@ -267,3 +267,23 @@ private fun PalettePreviewCard(
         }
     }
 }
+enum class AppTabStyle(val enLabel: String, val zhLabel: String) {
+    AUTO("Auto", "自动"),
+    WORDS("Words", "文字"),
+    ICONS("Icons", "图标")
+}
+
+private const val KEY_TAB_STYLE = "tab_style"
+
+fun loadTabStyle(context: Context): AppTabStyle {
+    val saved = context.getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE)
+        .getString(KEY_TAB_STYLE, AppTabStyle.AUTO.name)
+    return AppTabStyle.entries.firstOrNull { it.name == saved } ?: AppTabStyle.AUTO
+}
+
+fun saveTabStyle(context: Context, style: AppTabStyle) {
+    context.getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putString(KEY_TAB_STYLE, style.name)
+        .apply()
+}
