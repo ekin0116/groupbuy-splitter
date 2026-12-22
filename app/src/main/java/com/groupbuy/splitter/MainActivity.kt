@@ -85,6 +85,7 @@ fun GroupBuyApp(
             onDismiss = { showThemeDialog = false }
         )
     }
+    var tabStyle by remember { mutableStateOf(loadTabStyle(context)) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     if (showSettingsDialog) {
         SettingsDialog(
@@ -104,11 +105,17 @@ fun GroupBuyApp(
                 showSettingsDialog = false
                 showThemeDialog = true
             },
+            tabStyle = tabStyle,
+            onSelectTabStyle = { style ->
+                tabStyle = style
+                saveTabStyle(context, style)
+            },
             onDismiss = { showSettingsDialog = false }
         )
     }
-    val tabLabels = if (zh) listOf("1. 成员", "2. 价格", "3. 分摊", "4. 账单")
-    else listOf("1. People", "2. Prices", "3. Split", "4. Reports")
+    val wordTabLabels = if (zh) listOf("成员", "价格", "分摊", "账单")
+    else listOf("People", "Prices", "Split", "Reports")
+    val iconTabLabels = listOf("👥", "🏷", "÷", "🧾")
     val visiblePresets = remember(customPresets, hiddenPresets) {
         (DEFAULT_ITEM_PRESETS + customPresets).distinct().filterNot { it in hiddenPresets }
     }
@@ -309,11 +316,30 @@ fun GroupBuyApp(
         }
 
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (maxWidth < 600.dp) {
+            val isFolded = maxWidth < 600.dp
+            val useIcons = when (tabStyle) {
+                AppTabStyle.AUTO -> isFolded
+                AppTabStyle.ICONS -> true
+                AppTabStyle.WORDS -> false
+            }
+            val activeTabLabels = if (useIcons) iconTabLabels else wordTabLabels
+
+            if (isFolded) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TabRow(selectedTabIndex = selectedTab) {
-                        tabLabels.forEachIndexed { idx, title ->
-                            Tab(selected = selectedTab == idx, onClick = { selectedTab = idx }, text = { Text(title, maxLines = 1) })
+                        activeTabLabels.forEachIndexed { idx, title ->
+                            Tab(
+                                selected = selectedTab == idx,
+                                onClick = { selectedTab = idx }
+                            ) {
+                                Text(
+                                    text = title,
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 2.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                     renderStep(selectedTab)
@@ -323,8 +349,19 @@ fun GroupBuyApp(
                 Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(modifier = Modifier.weight(1.1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         TabRow(selectedTabIndex = editTab) {
-                            tabLabels.take(3).forEachIndexed { idx, title ->
-                                Tab(selected = editTab == idx, onClick = { selectedTab = idx }, text = { Text(title, maxLines = 1) })
+                            activeTabLabels.take(3).forEachIndexed { idx, title ->
+                                Tab(
+                                    selected = editTab == idx,
+                                    onClick = { selectedTab = idx }
+                                ) {
+                                    Text(
+                                        text = title,
+                                        modifier = Modifier.padding(vertical = 12.dp, horizontal = 2.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         }
                         renderStep(editTab)
@@ -337,3 +374,4 @@ fun GroupBuyApp(
         }
     }
 }
+
