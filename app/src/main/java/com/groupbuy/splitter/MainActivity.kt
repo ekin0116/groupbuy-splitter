@@ -19,9 +19,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
+            var themeSettings by remember { mutableStateOf(loadThemeSettings(this@MainActivity)) }
+            GroupBuyTheme(settings = themeSettings) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    GroupBuyApp()
+                    GroupBuyApp(
+                        themeSettings = themeSettings,
+                        onUpdateTheme = { next ->
+                            themeSettings = next
+                            saveThemeSettings(this@MainActivity, next)
+                        }
+                    )
                 }
             }
         }
@@ -29,7 +36,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun GroupBuyApp() {
+fun GroupBuyApp(
+    themeSettings: ThemeSettings = ThemeSettings(),
+    onUpdateTheme: (ThemeSettings) -> Unit = {}
+) {
+
     val context = LocalContext.current
     val store = remember { AppStore(context) }
 
@@ -65,6 +76,16 @@ fun GroupBuyApp() {
     var showHistoryDialog by remember { mutableStateOf(false) }
 
     val zh = lang == AppLang.ZH
+    var showThemeDialog by remember { mutableStateOf(false) }
+    if (showThemeDialog) {
+        ThemePickerDialog(
+            zh = zh,
+            settings = themeSettings,
+            onUpdate = onUpdateTheme,
+            onDismiss = { showThemeDialog = false }
+        )
+    }
+
     val tabLabels = if (zh) listOf("1. 成员", "2. 价格", "3. 分摊", "4. 账单")
     else listOf("1. People", "2. Prices", "3. Split", "4. Reports")
     val visiblePresets = remember(customPresets, hiddenPresets) {
@@ -224,6 +245,10 @@ fun GroupBuyApp() {
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     onClick = { val next = if (lang == AppLang.EN) AppLang.ZH else AppLang.EN; lang = next; store.saveLang(next) }
                 ) { Text(if (zh) "EN" else "中文") }
+                OutlinedButton(
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    onClick = { showThemeDialog = true }
+                ) { Text(if (zh) "主题" else "Theme") }
                 listOf("₱", "¥", "$").forEach { sym ->
                     FilterChip(selected = currency == sym, onClick = { currency = sym; store.saveCurrency(sym) }, label = { Text(sym) })
                 }
