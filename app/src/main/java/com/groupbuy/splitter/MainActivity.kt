@@ -53,7 +53,7 @@ fun GroupBuyApp() {
 
     var items by remember { mutableStateOf<List<LineItem>>(emptyList()) }
     var adjustments by remember { mutableStateOf<List<TripAdjustment>>(emptyList()) }
-    var tripDateTime by remember { mutableStateOf(nowDisplayStamp()) }
+    var tripDateTime by remember { mutableStateOf(todayDateStamp()) }
 
     var trackPaid by remember { mutableStateOf(store.loadTrackPaid()) }
     var paidStatus by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
@@ -88,7 +88,7 @@ fun GroupBuyApp() {
                     items = emptyList()
                     adjustments = emptyList()
                     paidStatus = emptyMap()
-                    tripDateTime = nowDisplayStamp()
+                    tripDateTime = todayDateStamp()
                     selectedTab = 0
                     showNewTripDialog = false
                 }) { Text(if (zh) "确认重置" else "Reset") }
@@ -116,11 +116,11 @@ fun GroupBuyApp() {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(trip.dateTime, fontWeight = FontWeight.Bold)
+                                        Text(normalizeDateOnly(trip.dateTime), fontWeight = FontWeight.Bold)
                                         Text("${trip.items.size} items • ${trip.activeBuyerIds.size} buyers", style = MaterialTheme.typography.bodySmall)
                                     }
                                     TextButton(onClick = {
-                                        tripDateTime = trip.dateTime
+                                        tripDateTime = normalizeDateOnly(trip.dateTime)
                                         currency = trip.currency
                                         store.saveCurrency(trip.currency)
                                         activeBuyerIds = trip.activeBuyerIds
@@ -203,7 +203,7 @@ fun GroupBuyApp() {
             else -> ReportsStep(
                 zh = zh, currency = currency, exportFormat = exportFormat,
                 onSelectExportFormat = { exportFormat = it; store.saveExportFormat(it) },
-                tripDateTime = tripDateTime, onDateTimeChange = { tripDateTime = it },
+                tripDateTime = tripDateTime, onDateTimeChange = { tripDateTime = normalizeDateOnly(it) },
                 trackPaid = trackPaid, onTrackPaidChange = { trackPaid = it; store.saveTrackPaid(it) },
                 paidStatus = paidStatus, onTogglePaid = { id -> paidStatus = paidStatus + (id to !(paidStatus[id] ?: false)) },
                 trackFronter = trackFronter, onTrackFronterChange = { trackFronter = it; store.saveTrackFronter(it) },
@@ -229,16 +229,46 @@ fun GroupBuyApp() {
                 }
             }
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { showHistoryDialog = true }) { Text(if (zh) "历史 (${savedTrips.size})" else "History (${savedTrips.size})") }
+        
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                onClick = {
+                    showTripDatePicker(context, tripDateTime) { picked ->
+                        tripDateTime = picked
+                    }
+                }
+            ) { Text(tripDateTime, maxLines = 1) }
+            TextButton(onClick = { showHistoryDialog = true }) {
+                Text(if (zh) "历史 (${savedTrips.size})" else "History (${savedTrips.size})", maxLines = 1)
+            }
             TextButton(onClick = {
-                val snap = SavedTrip(dateTime = tripDateTime, currency = currency, activeBuyerIds = activeBuyerIds, items = items, adjustments = adjustments, trackPaid = trackPaid, paidStatus = paidStatus, trackFronter = trackFronter, fronterPersonId = fronterPersonId)
+                val cleanDate = normalizeDateOnly(tripDateTime)
+                tripDateTime = cleanDate
+                val snap = SavedTrip(
+                    dateTime = cleanDate,
+                    currency = currency,
+                    activeBuyerIds = activeBuyerIds,
+                    items = items,
+                    adjustments = adjustments,
+                    trackPaid = trackPaid,
+                    paidStatus = paidStatus,
+                    trackFronter = trackFronter,
+                    fronterPersonId = fronterPersonId
+                )
                 savedTrips = listOf(snap) + savedTrips
                 store.saveTrips(savedTrips)
                 Toast.makeText(context, if (zh) "已保存本次拼单" else "Trip saved to history", Toast.LENGTH_SHORT).show()
-            }) { Text(if (zh) "保存拼单" else "Save Trip") }
-            TextButton(onClick = { showNewTripDialog = true }) { Text(if (zh) "新拼单" else "New Trip") }
+            }) { Text(if (zh) "保存拼单" else "Save Trip", maxLines = 1) }
+            TextButton(onClick = { showNewTripDialog = true }) {
+                Text(if (zh) "新拼单" else "New Trip", maxLines = 1)
+            }
         }
+
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
             if (maxWidth < 600.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
