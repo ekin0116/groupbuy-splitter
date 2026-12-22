@@ -89,6 +89,11 @@ fun GroupBuyApp(
     if (showSettingsDialog) {
         SettingsDialog(
             zh = zh,
+            currency = currency,
+            onSelectCurrency = { sym ->
+                currency = sym
+                store.saveCurrency(sym)
+            },
             themeSettings = themeSettings,
             onToggleLang = {
                 val next = if (lang == AppLang.EN) AppLang.ZH else AppLang.EN
@@ -261,10 +266,6 @@ fun GroupBuyApp(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     onClick = { showSettingsDialog = true }
                 ) { Text(if (zh) "设置" else "Settings") }
-
-                listOf("₱", "¥", "$").forEach { sym ->
-                    FilterChip(selected = currency == sym, onClick = { currency = sym; store.saveCurrency(sym) }, label = { Text(sym) })
-                }
             }
         }
         
