@@ -85,7 +85,23 @@ fun GroupBuyApp(
             onDismiss = { showThemeDialog = false }
         )
     }
-
+    var showSettingsDialog by remember { mutableStateOf(false) }
+    if (showSettingsDialog) {
+        SettingsDialog(
+            zh = zh,
+            themeSettings = themeSettings,
+            onToggleLang = {
+                val next = if (lang == AppLang.EN) AppLang.ZH else AppLang.EN
+                lang = next
+                store.saveLang(next)
+            },
+            onOpenTheme = {
+                showSettingsDialog = false
+                showThemeDialog = true
+            },
+            onDismiss = { showSettingsDialog = false }
+        )
+    }
     val tabLabels = if (zh) listOf("1. 成员", "2. 价格", "3. 分摊", "4. 账单")
     else listOf("1. People", "2. Prices", "3. Split", "4. Reports")
     val visiblePresets = remember(customPresets, hiddenPresets) {
@@ -243,12 +259,9 @@ fun GroupBuyApp(
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedButton(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    onClick = { val next = if (lang == AppLang.EN) AppLang.ZH else AppLang.EN; lang = next; store.saveLang(next) }
-                ) { Text(if (zh) "EN" else "中文") }
-                OutlinedButton(
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    onClick = { showThemeDialog = true }
-                ) { Text(if (zh) "主题" else "Theme") }
+                    onClick = { showSettingsDialog = true }
+                ) { Text(if (zh) "设置" else "Settings") }
+
                 listOf("₱", "¥", "$").forEach { sym ->
                     FilterChip(selected = currency == sym, onClick = { currency = sym; store.saveCurrency(sym) }, label = { Text(sym) })
                 }
