@@ -2,7 +2,9 @@ package com.groupbuy.splitter
 
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,6 +23,8 @@ fun SettingsDialog(
     themeSettings: ThemeSettings,
     onToggleLang: () -> Unit,
     onOpenTheme: () -> Unit,
+    tabStyle: AppTabStyle,
+    onSelectTabStyle: (AppTabStyle) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -96,6 +100,22 @@ fun SettingsDialog(
                     }
                     OutlinedButton(onClick = onOpenTheme) {
                         Text(if (zh) "选择" else "Choose")
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (zh) "标签栏" else "Tab bar", fontWeight = FontWeight.Medium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AppTabStyle.entries.forEach { style ->
+                            FilterChip(
+                                selected = tabStyle == style,
+                                onClick = { onSelectTabStyle(style) },
+                                label = { Text(if (zh) style.zhLabel else style.enLabel, maxLines = 1) }
+                            )
+                        }
                     }
                 }
 
