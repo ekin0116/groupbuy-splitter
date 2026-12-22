@@ -1,0 +1,270 @@
+package com.groupbuy.splitter
+
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    GroupBuyApp()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun GroupBuyApp() {
+    val context = LocalContext.current
+    val store = remember { AppStore(context) }
+
+    var lang by remember { mutableStateOf(store.loadLang()) }
+    var currency by remember { mutableStateOf(store.loadCurrency()) }
+    var exportFormat by remember { mutableStateOf(store.loadExportFormat()) }
+    var roster by remember { mutableStateOf(store.loadRoster()) }
+    var groups by remember { mutableStateOf(store.loadGroups()) }
+    var customPresets by remember { mutableStateOf(store.loadStringList("custom_presets")) }
+    var hiddenPresets by remember { mutableStateOf(store.loadStringList("hidden_presets").toSet()) }
+    var savedTrips by remember { mutableStateOf(store.loadTrips()) }
+
+    var activeBuyerIds by remember {
+        mutableStateOf(
+            groups.firstOrNull()?.memberIds?.filter { id -> roster.any { it.id == id } }
+                ?.ifEmpty { roster.take(3).map { it.id } }
+                ?: roster.take(3).map { it.id }
+        )
+    }
+    val activePeople = remember(roster, activeBuyerIds) { roster.filter { it.id in activeBuyerIds } }
+
+    var items by remember { mutableStateOf<List<LineItem>>(emptyList()) }
+    var adjustments by remember { mutableStateOf<List<TripAdjustment>>(emptyList()) }
+    var tripDateTime by remember { mutableStateOf(nowDisplayStamp()) }
+
+    var trackPaid by remember { mutableStateOf(store.loadTrackPaid()) }
+    var paidStatus by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var trackFronter by remember { mutableStateOf(store.loadTrackFronter()) }
+    var fronterPersonId by remember { mutableStateOf<String?>(activeBuyerIds.firstOrNull()) }
+
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var showNewTripDialog by remember { mutableStateOf(false) }
+    var showHistoryDialog by remember { mutableStateOf(false) }
+
+    val zh = lang == AppLang.ZH
+    val tabLabels = if (zh) listOf("1. 成员", "2. 价格", "3. 分摊", "4. 账单")
+    else listOf("1. People", "2. Prices", "3. Split", "4. Reports")
+    val visiblePresets = remember(customPresets, hiddenPresets) {
+        (DEFAULT_ITEM_PRESETS + customPresets).distinct().filterNot { it in hiddenPresets }
+    }
+    val tripGrandTotal = items.sumOf { it.totalAmount.toDoubleOrNull() ?: 0.0 } +
+        adjustments.sumOf { it.amount.toDoubleOrNull() ?: 0.0 }
+
+    if (showNewTripDialog) {
+        AlertDialog(
+            onDismissRequest = { showNewTripDialog = false },
+            title = { Text(if (zh) "开始新拼单？" else "Start a new trip?") },
+            text = {
+                Text(
+                    if (zh) "将清空当前商品、分摊和费用，但保留常用成员、分组和设置。"
+                    else "Clears current items, shares, and fees while keeping your roster, usual groupings, and settings."
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    items = emptyList()
+                    adjustments = emptyList()
+                    paidStatus = emptyMap()
+                    tripDateTime = nowDisplayStamp()
+                    selectedTab = 0
+                    showNewTripDialog = false
+                }) { Text(if (zh) "确认重置" else "Reset") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewTripDialog = false }) { Text(if (zh) "取消" else "Cancel") }
+            }
+        )
+    }
+
+    if (showHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showHistoryDialog = false },
+            title = { Text(if (zh) "历史拼单记录" else "Saved Trips") },
+            text = {
+                if (savedTrips.isEmpty()) {
+                    Text(if (zh) "暂无已保存记录" else "No saved trips yet.")
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(savedTrips, key = { it.id }) { trip ->
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(trip.dateTime, fontWeight = FontWeight.Bold)
+                                        Text("${trip.items.size} items • ${trip.activeBuyerIds.size} buyers", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    TextButton(onClick = {
+                                        tripDateTime = trip.dateTime
+                                        currency = trip.currency
+                                        store.saveCurrency(trip.currency)
+                                        activeBuyerIds = trip.activeBuyerIds
+                                        items = trip.items
+                                        adjustments = trip.adjustments
+                                        trackPaid = trip.trackPaid
+                                        paidStatus = trip.paidStatus
+                                        trackFronter = trip.trackFronter
+                                        fronterPersonId = trip.fronterPersonId
+                                        selectedTab = 3
+                                        showHistoryDialog = false
+                                    }) { Text(if (zh) "打开" else "Load") }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHistoryDialog = false }) { Text(if (zh) "关闭" else "Close") }
+            }
+        )
+    }
+
+    val renderStep: @Composable (Int) -> Unit = { step ->
+        when (step) {
+            0 -> PeopleStep(
+                zh = zh, roster = roster, activeBuyerIds = activeBuyerIds, groups = groups,
+                onToggleBuyer = { id ->
+                    activeBuyerIds = if (id in activeBuyerIds) {
+                        if (activeBuyerIds.size > 1) activeBuyerIds - id else activeBuyerIds
+                    } else activeBuyerIds + id
+                },
+                onAddPerson = { name ->
+                    val p = Person(name = name)
+                    roster = roster + p
+                    activeBuyerIds = activeBuyerIds + p.id
+                    store.saveRoster(roster)
+                },
+                onApplyGroup = { g ->
+                    val valid = g.memberIds.filter { id -> roster.any { it.id == id } }
+                    if (valid.isNotEmpty()) activeBuyerIds = valid
+                },
+                onSaveCurrentGroup = { label ->
+                    val title = label.ifBlank { activePeople.joinToString(" + ") { it.name } }
+                    groups = groups + BuyerGroup(label = title, memberIds = activeBuyerIds)
+                    store.saveGroups(groups)
+                },
+                onDeleteGroup = { id -> groups = groups.filterNot { it.id == id }; store.saveGroups(groups) },
+                onNext = { selectedTab = 1 }
+            )
+            1 -> PricesStep(
+                zh = zh, currency = currency, presets = visiblePresets, items = items, adjustments = adjustments,
+                onAddItem = { name, unit, savePreset ->
+                    items = items + LineItem(name = name, unit = unit.ifBlank { "kg" }, selectedBuyerIds = activeBuyerIds.toSet())
+                    if (savePreset && name !in DEFAULT_ITEM_PRESETS && name !in customPresets) {
+                        customPresets = customPresets + name
+                        store.saveStringList("custom_presets", customPresets)
+                    }
+                    if (name in hiddenPresets) {
+                        hiddenPresets = hiddenPresets - name
+                        store.saveStringList("hidden_presets", hiddenPresets.toList())
+                    }
+                },
+                onHidePreset = { p ->
+                    hiddenPresets = hiddenPresets + p
+                    store.saveStringList("hidden_presets", hiddenPresets.toList())
+                },
+                onUpdateItem = { u -> items = items.map { if (it.id == u.id) u else it } },
+                onDeleteItem = { id -> items = items.filterNot { it.id == id } },
+                onAddAdjustment = { lbl, amt, mode -> adjustments = adjustments + TripAdjustment(label = lbl, amount = amt, mode = mode) },
+                onDeleteAdjustment = { id -> adjustments = adjustments.filterNot { it.id == id } },
+                onNext = { selectedTab = 2 }
+            )
+            2 -> SplitStep(
+                zh = zh, currency = currency, activePeople = activePeople, items = items,
+                onUpdateItem = { u -> items = items.map { if (it.id == u.id) u else it } },
+                onNext = { selectedTab = 3 }
+            )
+            else -> ReportsStep(
+                zh = zh, currency = currency, exportFormat = exportFormat,
+                onSelectExportFormat = { exportFormat = it; store.saveExportFormat(it) },
+                tripDateTime = tripDateTime, onDateTimeChange = { tripDateTime = it },
+                trackPaid = trackPaid, onTrackPaidChange = { trackPaid = it; store.saveTrackPaid(it) },
+                paidStatus = paidStatus, onTogglePaid = { id -> paidStatus = paidStatus + (id to !(paidStatus[id] ?: false)) },
+                trackFronter = trackFronter, onTrackFronterChange = { trackFronter = it; store.saveTrackFronter(it) },
+                fronterPersonId = fronterPersonId, onSelectFronter = { fronterPersonId = it },
+                roster = roster, activePeople = activePeople, items = items, adjustments = adjustments
+            )
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(if (zh) "拼单分账助手" else "Group Buy Splitter", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("$currency${fmt2(tripGrandTotal)} • ${activePeople.size} ${if (zh) "人" else "people"} • ${items.size} ${if (zh) "项" else "items"}", style = MaterialTheme.typography.bodySmall)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    onClick = { val next = if (lang == AppLang.EN) AppLang.ZH else AppLang.EN; lang = next; store.saveLang(next) }
+                ) { Text(if (zh) "EN" else "中文") }
+                listOf("₱", "¥", "$").forEach { sym ->
+                    FilterChip(selected = currency == sym, onClick = { currency = sym; store.saveCurrency(sym) }, label = { Text(sym) })
+                }
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { showHistoryDialog = true }) { Text(if (zh) "历史 (${savedTrips.size})" else "History (${savedTrips.size})") }
+            TextButton(onClick = {
+                val snap = SavedTrip(dateTime = tripDateTime, currency = currency, activeBuyerIds = activeBuyerIds, items = items, adjustments = adjustments, trackPaid = trackPaid, paidStatus = paidStatus, trackFronter = trackFronter, fronterPersonId = fronterPersonId)
+                savedTrips = listOf(snap) + savedTrips
+                store.saveTrips(savedTrips)
+                Toast.makeText(context, if (zh) "已保存本次拼单" else "Trip saved to history", Toast.LENGTH_SHORT).show()
+            }) { Text(if (zh) "保存拼单" else "Save Trip") }
+            TextButton(onClick = { showNewTripDialog = true }) { Text(if (zh) "新拼单" else "New Trip") }
+        }
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (maxWidth < 600.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TabRow(selectedTabIndex = selectedTab) {
+                        tabLabels.forEachIndexed { idx, title ->
+                            Tab(selected = selectedTab == idx, onClick = { selectedTab = idx }, text = { Text(title, maxLines = 1) })
+                        }
+                    }
+                    renderStep(selectedTab)
+                }
+            } else {
+                val editTab = selectedTab.coerceAtMost(2)
+                Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(modifier = Modifier.weight(1.1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TabRow(selectedTabIndex = editTab) {
+                            tabLabels.take(3).forEachIndexed { idx, title ->
+                                Tab(selected = editTab == idx, onClick = { selectedTab = idx }, text = { Text(title, maxLines = 1) })
+                            }
+                        }
+                        renderStep(editTab)
+                    }
+                    Box(modifier = Modifier.weight(0.9f).fillMaxHeight()) {
+                        renderStep(3)
+                    }
+                }
+            }
+        }
+    }
+}
